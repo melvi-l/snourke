@@ -1,0 +1,40 @@
+TARGET = main
+
+SRC = main.c
+
+BUILD_DIR = build
+
+CC = gcc
+EMCC = emcc
+
+CFLAGS = -Wall -Wextra -O2
+LDFLAGS = `sdl2-config --cflags --libs`
+
+all: native
+
+native: $(BUILD_DIR)/$(TARGET)
+
+$(BUILD_DIR)/$(TARGET): $(SRC)
+	@mkdir -p $(BUILD_DIR)
+	$(CC) $(SRC) -o $@ $(CFLAGS) $(LDFLAGS)
+	@echo "GCC compilation complete : $(BUILD_DIR)/$(TARGET)"
+
+wasm: $(BUILD_DIR)/$(TARGET).html
+
+$(BUILD_DIR)/$(TARGET).html: $(SRC)
+	@mkdir -p $(BUILD_DIR)
+	$(EMCC) $(SRC) -o $@ -O2 -s USE_SDL=2
+	@echo "EMScripten WebAssembly compilation complete : $(BUILD_DIR)/$(TARGET).html"
+
+clean:
+	rm -rf $(BUILD_DIR)
+	@echo "clean"
+
+run: native
+	./$(BUILD_DIR)/$(TARGET)
+
+serve: wasm
+	emrun --no_browser --port 8080 $(BUILD_DIR)
+
+.PHONY: all native wasm clean run serve
+
