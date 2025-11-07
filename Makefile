@@ -7,7 +7,7 @@ BUILD_DIR = build
 CC = gcc
 EMCC = emcc
 
-CFLAGS = -Wall -Wextra -O2
+CFLAGS = -Wall -Wextra -O2 -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS = `sdl2-config --cflags --libs`
 
 all: native
