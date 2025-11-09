@@ -7,8 +7,13 @@
 #include <time.h>
 
 #define CELL_SIZE 8
-#define MARGIN_H 8
-#define MARGIN_V 8
+#define MARGIN_X 8
+#define MARGIN_Y 8
+
+#define VP_W 64
+#define VP_H 64
+#define VP_PAD_X 16
+#define VP_PAD_Y 16
 
 #define SNAKE_INIT_SIZE 5
 #define SNAKE_INIT_POS ((Vec2){69, 18})
@@ -32,6 +37,7 @@ enum Direction { UP, DOWN, LEFT, RIGHT };
 int c, // char counter
     i; // int counter
 
+Vec2 vp = {0, 0};
 int gridW = 1, gridH = 1;
 int tail, head;
 Vec2 apple = {29, 33};
@@ -84,17 +90,19 @@ int main(int argc, char *argv[]) {
 
   rewind(f);
 
-  // init
-  gridW = colCount + 2 * MARGIN_H;
-  gridH = rowCount + 2 * MARGIN_V;
-  printf("%i, %i", gridW, gridH);
+  printf("VP_W %i, VP_H %i\n", VP_W, VP_H);
+
+  // init grid
+  gridW = colCount + 2 * MARGIN_X;
+  gridH = rowCount + 2 * MARGIN_Y;
+  printf("gridW %i, gridH %i\n", gridW, gridH);
   uint8_t grid[gridW * gridH];
 
-  memset(grid, 0, gridW * MARGIN_V); // top margin
-  int y = MARGIN_V;
+  memset(grid, 0, gridW * MARGIN_Y); // top margin
+  int y = MARGIN_Y;
 
-  memset(grid + y * gridW, 0, MARGIN_H); // first line left margin
-  int x = MARGIN_H;
+  memset(grid + y * gridW, 0, MARGIN_X); // first line left margin
+  int x = MARGIN_X;
 
   while ((c = fgetc(f)) != EOF) {
     if (c == '\n') {
@@ -102,8 +110,8 @@ int main(int argc, char *argv[]) {
 
       y++;
 
-      memset(grid + y * gridW, 0, MARGIN_H); // left margin
-      x = MARGIN_H;
+      memset(grid + y * gridW, 0, MARGIN_X); // left margin
+      x = MARGIN_X;
       continue;
     }
 
@@ -116,8 +124,8 @@ int main(int argc, char *argv[]) {
     x++;
   }
 
-  memset(grid + y * gridW, 0, gridW * MARGIN_V); // bottom margin
-  y += MARGIN_V;
+  memset(grid + y * gridW, 0, gridW * MARGIN_Y); // bottom margin
+  y += MARGIN_Y;
 
   fclose(f);
 
@@ -134,6 +142,18 @@ int main(int argc, char *argv[]) {
   inputQueue.start = 0;
   inputQueue.end = -1;
   inputQueue.size = 0;
+  // init viewport
+  vp.x = SNAKE_INIT_POS.x - VP_W / 2;
+  if (vp.x < 0)
+    vp.x = 0;
+  if (vp.x + VP_W > gridW)
+    vp.x = gridW - VP_W;
+  vp.y = SNAKE_INIT_POS.y - VP_H / 2;
+  if (vp.y < 0)
+    vp.y = 0;
+  if (vp.y + VP_H > gridH)
+    vp.y = gridH - VP_H;
+  printf("init vp %i,%i\n", vp.x, vp.y);
 
   if (SDL_Init(SDL_INIT_VIDEO) != 0) {
     fprintf(stderr, "SDL_Init Error: %s\n", SDL_GetError());
@@ -141,8 +161,8 @@ int main(int argc, char *argv[]) {
   }
 
   SDL_Window *win = SDL_CreateWindow("SDL Checkerboard", SDL_WINDOWPOS_CENTERED,
-                                     SDL_WINDOWPOS_CENTERED, gridW * CELL_SIZE,
-                                     gridH * CELL_SIZE, 0);
+                                     SDL_WINDOWPOS_CENTERED, VP_W * CELL_SIZE,
+                                     VP_H * CELL_SIZE, 0);
 
   if (!win) {
     fprintf(stderr, "SDL_CreateWindow Error: %s\n", SDL_GetError());
@@ -246,15 +266,25 @@ int main(int argc, char *argv[]) {
         circularAdd(&tail, 1);
       }
 
+      // viewport shifting
+      if (pos.x < vp.x + VP_PAD_X && vp.x > 0)
+        vp.x--;
+      if (pos.x > vp.x + VP_W - VP_PAD_X && vp.x < gridW)
+        vp.x++;
+      if (pos.y < vp.y + VP_PAD_Y && vp.y > 0)
+        vp.y--;
+      if (pos.y > vp.y + VP_H - VP_PAD_Y && vp.y < gridW)
+        vp.y++;
+
       delta -= 10;
     }
 
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     // draw grid
-    for (int y = 0; y < gridH; y++) {
-      for (int x = 0; x < gridW; x++) {
-        if (grid[y * gridW + x] != 0)
+    for (int y = 0; y < VP_H; y++) {
+      for (int x = 0; x < VP_W; x++) {
+        if (grid[(y + vp.y) * gridW + (x + vp.x)] != 0)
           SDL_SetRenderDrawColor(ren, 240, 240, 240, 255);
         else
           SDL_SetRenderDrawColor(ren, 30, 30, 30, 255);
@@ -264,21 +294,27 @@ int main(int argc, char *argv[]) {
       }
     }
     // draw apple
-    SDL_SetRenderDrawColor(ren, 255, 0, 0, 255);
-    SDL_Rect cell = {apple.x * CELL_SIZE, apple.y * CELL_SIZE, CELL_SIZE,
-                     CELL_SIZE};
-    SDL_RenderFillRect(ren, &cell);
+    if (apple.x >= vp.x && apple.x <= vp.x + VP_W && apple.y >= vp.y &&
+        apple.y <= vp.y + VP_H) {
+      SDL_SetRenderDrawColor(ren, 255, 0, 0, 255);
+      SDL_Rect cell = {(apple.x - vp.x) * CELL_SIZE,
+                       (apple.y - vp.y) * CELL_SIZE, CELL_SIZE, CELL_SIZE};
+      SDL_RenderFillRect(ren, &cell);
+    }
     // draw snake
     SDL_SetRenderDrawColor(ren, 0, 255, 0, 255);
     i = head;
     while (i != tail) {
       pos = snake[i];
-      SDL_Rect cell = {pos.x * CELL_SIZE, pos.y * CELL_SIZE, CELL_SIZE,
-                       CELL_SIZE};
-      SDL_RenderFillRect(ren, &cell);
-
       i = (i - 1 + gridW * gridH) %
           (gridW * gridH); // just because I can't mmap circular buffer in wasm
+
+      if (pos.x < vp.x && apple.x > vp.x + VP_W && apple.y < vp.y &&
+          pos.y > vp.y + VP_H)
+        continue;
+      SDL_Rect cell = {(pos.x - vp.x) * CELL_SIZE, (pos.y - vp.y) * CELL_SIZE,
+                       CELL_SIZE, CELL_SIZE};
+      SDL_RenderFillRect(ren, &cell);
     }
 
     SDL_RenderPresent(ren);
