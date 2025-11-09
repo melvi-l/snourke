@@ -10,8 +10,8 @@
 #define MARGIN_X 8
 #define MARGIN_Y 8
 
-#define VP_W 64
-#define VP_H 64
+#define MAX_VP_W 64
+#define MAX_VP_H 64
 #define VP_PAD_X 16
 #define VP_PAD_Y 16
 
@@ -37,7 +37,8 @@ enum Direction { UP, DOWN, LEFT, RIGHT };
 int c, // char counter
     i; // int counter
 
-Vec2 vp = {0, 0};
+Vec2 vpPos = {0, 0};
+Vec2 vpDim = {MAX_VP_W, MAX_VP_H};
 int gridW = 1, gridH = 1;
 int tail, head;
 Vec2 apple = {29, 33};
@@ -89,8 +90,6 @@ int main(int argc, char *argv[]) {
   }
 
   rewind(f);
-
-  printf("VP_W %i, VP_H %i\n", VP_W, VP_H);
 
   // init grid
   gridW = colCount + 2 * MARGIN_X;
@@ -146,26 +145,32 @@ int main(int argc, char *argv[]) {
   iq.size = 0;
 
   // init viewport
-  vp.x = SNAKE_INIT_POS.x - VP_W / 2;
-  if (vp.x < 0)
-    vp.x = 0;
-  if (vp.x + VP_W > gridW)
-    vp.x = gridW - VP_W;
-  vp.y = SNAKE_INIT_POS.y - VP_H / 2;
-  if (vp.y < 0)
-    vp.y = 0;
-  if (vp.y + VP_H > gridH)
-    vp.y = gridH - VP_H;
-  printf("init vp %i,%i\n", vp.x, vp.y);
+  if (vpDim.y > gridW)
+    vpDim.x = gridW;
+  if (vpDim.y > gridH)
+    vpDim.y = gridH;
+  printf("vp width %i, vp height %i\n", vpDim.x, vpDim.y);
+
+  vpPos.x = SNAKE_INIT_POS.x - vpDim.x / 2;
+  if (vpPos.x < 0)
+    vpPos.x = 0;
+  if (vpPos.x + vpDim.x > gridW)
+    vpPos.x = gridW - vpDim.x;
+  vpPos.y = SNAKE_INIT_POS.y - vpDim.y / 2;
+  if (vpPos.y < 0)
+    vpPos.y = 0;
+  if (vpPos.y + vpDim.y > gridH)
+    vpPos.y = gridH - vpDim.y;
+  printf("init vp %i,%i\n", vpPos.x, vpPos.y);
 
   if (SDL_Init(SDL_INIT_VIDEO) != 0) {
     fprintf(stderr, "SDL_Init Error: %s\n", SDL_GetError());
     return 1;
   }
 
-  SDL_Window *win = SDL_CreateWindow("SDL Checkerboard", SDL_WINDOWPOS_CENTERED,
-                                     SDL_WINDOWPOS_CENTERED, VP_W * CELL_SIZE,
-                                     VP_H * CELL_SIZE, 0);
+  SDL_Window *win = SDL_CreateWindow(
+      "SDL Checkerboard", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+      vpDim.x * CELL_SIZE, vpDim.y * CELL_SIZE, 0);
 
   if (!win) {
     fprintf(stderr, "SDL_CreateWindow Error: %s\n", SDL_GetError());
@@ -195,7 +200,7 @@ int main(int argc, char *argv[]) {
       if (e.type == SDL_KEYDOWN) {
 
         int last;
-        if (iq.end >= 0 && iq.end <= sizeof(iq.data)) {
+        if (iq.end >= 0) {
           last = iq.data[iq.end];
         } else {
           last = -1;
@@ -277,14 +282,14 @@ int main(int argc, char *argv[]) {
       }
 
       // viewport shifting
-      if (pos.x < vp.x + VP_PAD_X && vp.x > 0)
-        vp.x--;
-      if (pos.x > vp.x + VP_W - VP_PAD_X && vp.x < gridW)
-        vp.x++;
-      if (pos.y < vp.y + VP_PAD_Y && vp.y > 0)
-        vp.y--;
-      if (pos.y > vp.y + VP_H - VP_PAD_Y && vp.y < gridW)
-        vp.y++;
+      if (pos.x < vpPos.x + VP_PAD_X && vpPos.x > 0)
+        vpPos.x--;
+      if (pos.x > vpPos.x + vpDim.x - VP_PAD_X && vpPos.x + vpDim.x < gridW)
+        vpPos.x++;
+      if (pos.y < vpPos.y + VP_PAD_Y && vpPos.y > 0)
+        vpPos.y--;
+      if (pos.y > vpPos.y + vpDim.y - VP_PAD_Y && vpPos.y + vpDim.y < gridH)
+        vpPos.y++;
 
       delta -= 10;
     }
@@ -292,9 +297,9 @@ int main(int argc, char *argv[]) {
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     // draw grid
-    for (int y = 0; y < VP_H; y++) {
-      for (int x = 0; x < VP_W; x++) {
-        if (grid[(y + vp.y) * gridW + (x + vp.x)] != 0)
+    for (int y = 0; y < vpDim.y; y++) {
+      for (int x = 0; x < vpDim.x; x++) {
+        if (grid[(y + vpPos.y) * gridW + (x + vpPos.x)] != 0)
           SDL_SetRenderDrawColor(ren, 240, 240, 240, 255);
         else
           SDL_SetRenderDrawColor(ren, 30, 30, 30, 255);
@@ -304,11 +309,11 @@ int main(int argc, char *argv[]) {
       }
     }
     // draw apple
-    if (apple.x >= vp.x && apple.x <= vp.x + VP_W && apple.y >= vp.y &&
-        apple.y <= vp.y + VP_H) {
+    if (apple.x >= vpPos.x && apple.x <= vpPos.x + vpDim.x &&
+        apple.y >= vpPos.y && apple.y <= vpPos.y + vpDim.y) {
       SDL_SetRenderDrawColor(ren, 255, 0, 0, 255);
-      SDL_Rect cell = {(apple.x - vp.x) * CELL_SIZE,
-                       (apple.y - vp.y) * CELL_SIZE, CELL_SIZE, CELL_SIZE};
+      SDL_Rect cell = {(apple.x - vpPos.x) * CELL_SIZE,
+                       (apple.y - vpPos.y) * CELL_SIZE, CELL_SIZE, CELL_SIZE};
       SDL_RenderFillRect(ren, &cell);
     }
     // draw snake
@@ -319,11 +324,11 @@ int main(int argc, char *argv[]) {
       i = (i - 1 + gridW * gridH) %
           (gridW * gridH); // just because I can't mmap circular buffer in wasm
 
-      if (pos.x < vp.x && apple.x > vp.x + VP_W && apple.y < vp.y &&
-          pos.y > vp.y + VP_H)
+      if (pos.x < vpPos.x && apple.x > vpPos.x + vpDim.x && apple.y < vpPos.y &&
+          pos.y > vpPos.y + vpDim.y)
         continue;
-      SDL_Rect cell = {(pos.x - vp.x) * CELL_SIZE, (pos.y - vp.y) * CELL_SIZE,
-                       CELL_SIZE, CELL_SIZE};
+      SDL_Rect cell = {(pos.x - vpPos.x) * CELL_SIZE,
+                       (pos.y - vpPos.y) * CELL_SIZE, CELL_SIZE, CELL_SIZE};
       SDL_RenderFillRect(ren, &cell);
     }
 
