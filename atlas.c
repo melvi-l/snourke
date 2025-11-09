@@ -1,7 +1,5 @@
 #include "atlas.h"
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_render.h>
-#include <SDL2/SDL_surface.h>
 #include <SDL2/SDL_ttf.h>
 #include <stdio.h>
 
@@ -45,9 +43,10 @@ FontAtlas *atlas_init(SDL_Renderer *renderer, const char *fontPath,
       continue;
 
     SDL_Rect dst = {x + (cellSize - glyph->w) / 2,
-                    y + (cellSize - glyph->h) / 2, glyph->w, glyph->h};
+                    y + (cellSize - glyph->h) / 2, glyph->w, glyph->h}; // maybe correct with a padding or something, maybe delay the centering logic to the snake
     SDL_BlitSurface(glyph, NULL, atlas_surf, &dst);
-    atlas.glyphs[c] = dst;
+    SDL_Rect glyphRect = {x, y, cellSize, cellSize};
+    atlas.glyphs[c] = glyphRect;
 
     SDL_FreeSurface(glyph);
 
@@ -88,19 +87,19 @@ int main(int argc, char *argv[]) {
     return 1;
   }
 
-  SDL_Window *win =
-      SDL_CreateWindow("Font Atlas Generator", SDL_WINDOWPOS_CENTERED,
-                       SDL_WINDOWPOS_CENTERED, atlas_w, atlas_h, 0);
-  printf("win %i, %i", atlas_w, atlas_h);
+  char hello_world[] = "FontAtlas *atlas_init(SDL_Renderer *renderer, const char *fontPath,";
+  int len = (int)sizeof(hello_world);
+
+  SDL_Window *win = SDL_CreateWindow(
+      "Font Atlas Generator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+      FONT_SIZE * (len - 1), FONT_SIZE, 0);
 
   SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
 
   SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
   SDL_RenderClear(ren);
 
-  atlas_init(ren, "gleist.ttf", FONT_SIZE);
-
-  SDL_Rect dst = {0, 0, atlas_w, atlas_h};
+  FontAtlas *_atlas = atlas_init(ren, "gleist.ttf", FONT_SIZE);
 
   int running = 1;
   SDL_Event e;
@@ -113,8 +112,13 @@ int main(int argc, char *argv[]) {
     SDL_SetRenderDrawColor(ren, 30, 30, 30, 255);
     SDL_RenderClear(ren);
 
-    // Copier la texture dans le renderer
-    SDL_RenderCopy(ren, atlas.texture, NULL, &dst);
+    for (int i = 0; i < len; i++) {
+
+      SDL_Rect src = atlas.glyphs[hello_world[i]];
+      SDL_Rect dst = {FONT_SIZE * i, 0, FONT_SIZE, FONT_SIZE};
+
+      SDL_RenderCopy(ren, atlas.texture, &src, &dst);
+    }
 
     SDL_RenderPresent(ren);
   }
