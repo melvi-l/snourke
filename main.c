@@ -13,19 +13,31 @@
 #define SNAKE_INIT_SIZE 5
 #define SNAKE_INIT_POS ((Vec2){69, 18})
 
-enum Direction { UP, DOWN, LEFT, RIGHT };
+#define IQ_MAXSIZE 2
+
+typedef struct {
+  int data[IQ_MAXSIZE];
+  int start;
+  int end;
+  int size;
+} Queue;
+
 typedef struct {
   int x;
   int y;
 } Vec2;
+
+enum Direction { UP, DOWN, LEFT, RIGHT };
 
 int c, // char counter
     i; // int counter
 
 int gridW = 1, gridH = 1;
 int tail, head;
-int dir = DOWN;
 Vec2 apple = {29, 33};
+
+int dir = DOWN;
+Queue inputQueue;
 
 void printGrid(uint8_t grid[], int gridW, int gridH) {
   for (int y = 0; y < gridH; y++) {
@@ -45,7 +57,7 @@ void circularAdd(int *a, int b) {
 int main(int argc, char *argv[]) {
   srand(time(NULL));
 
-  FILE *f = fopen("test.c", "r");
+  FILE *f = fopen("main.c", "r");
   if (!f) {
     return 1;
   }
@@ -119,6 +131,10 @@ int main(int argc, char *argv[]) {
     pos.y -= 1;
   }
 
+  inputQueue.start = 0;
+  inputQueue.end = -1;
+  inputQueue.size = 0;
+
   if (SDL_Init(SDL_INIT_VIDEO) != 0) {
     fprintf(stderr, "SDL_Init Error: %s\n", SDL_GetError());
     return 1;
@@ -154,25 +170,48 @@ int main(int argc, char *argv[]) {
         running = 0;
 
       if (e.type == SDL_KEYDOWN) {
+        int last = inputQueue.data[inputQueue.end];
+        int d = -1;
         switch (e.key.keysym.sym) {
+        // add move buffer and disable illegal move
         case SDLK_UP:
-          dir = UP;
+          if (last == DOWN)
+            break;
+          d = UP;
           break;
         case SDLK_DOWN:
-          dir = DOWN;
+          if (last == UP)
+            break;
+          d = DOWN;
           break;
         case SDLK_LEFT:
-          dir = LEFT;
+          if (last == RIGHT)
+            break;
+          d = LEFT;
           break;
         case SDLK_RIGHT:
-          dir = RIGHT;
+          if (last == LEFT)
+            break;
+          d = RIGHT;
           break;
+        }
+
+        if (d != -1 && inputQueue.size != IQ_MAXSIZE) {
+          inputQueue.end = (inputQueue.end + 1) % IQ_MAXSIZE;
+          inputQueue.data[inputQueue.end] = d;
+          inputQueue.size++;
         }
       }
     }
 
     // game loop
-    if (delta > 10) {
+    if (delta > 6) {
+      if (inputQueue.size != 0) {
+        dir = inputQueue.data[inputQueue.start];
+        inputQueue.start = (inputQueue.start + 1) % IQ_MAXSIZE;
+        inputQueue.size--;
+      }
+
       pos = snake[head];
       switch (dir) {
       case UP:
@@ -234,9 +273,6 @@ int main(int argc, char *argv[]) {
     i = head;
     while (i != tail) {
       pos = snake[i];
-      if (pos.x == 0 && pos.y == 0) {
-        printf("FUUCK %i", i);
-      }
       SDL_Rect cell = {pos.x * CELL_SIZE, pos.y * CELL_SIZE, CELL_SIZE,
                        CELL_SIZE};
       SDL_RenderFillRect(ren, &cell);
