@@ -43,7 +43,7 @@ int tail, head;
 Vec2 apple = {29, 33};
 
 int dir = DOWN;
-Queue inputQueue;
+Queue iq;
 
 void printGrid(uint8_t grid[], int gridW, int gridH) {
   for (int y = 0; y < gridH; y++) {
@@ -129,6 +129,7 @@ int main(int argc, char *argv[]) {
 
   fclose(f);
 
+  // init snake
   tail = 0; // excl
   head = SNAKE_INIT_SIZE;
   Vec2 snake[gridW * gridH];
@@ -139,9 +140,11 @@ int main(int argc, char *argv[]) {
     pos.y -= 1;
   }
 
-  inputQueue.start = 0;
-  inputQueue.end = -1;
-  inputQueue.size = 0;
+  // init queue
+  iq.start = 0;
+  iq.end = -1;
+  iq.size = 0;
+
   // init viewport
   vp.x = SNAKE_INIT_POS.x - VP_W / 2;
   if (vp.x < 0)
@@ -190,7 +193,14 @@ int main(int argc, char *argv[]) {
         running = 0;
 
       if (e.type == SDL_KEYDOWN) {
-        int last = inputQueue.data[inputQueue.end];
+
+        int last;
+        if (iq.end >= 0 && iq.end <= sizeof(iq.data)) {
+          last = iq.data[iq.end];
+        } else {
+          last = -1;
+        }
+
         int d = -1;
         switch (e.key.keysym.sym) {
         // add move buffer and disable illegal move
@@ -216,20 +226,20 @@ int main(int argc, char *argv[]) {
           break;
         }
 
-        if (d != -1 && inputQueue.size != IQ_MAXSIZE) {
-          inputQueue.end = (inputQueue.end + 1) % IQ_MAXSIZE;
-          inputQueue.data[inputQueue.end] = d;
-          inputQueue.size++;
+        if (d != -1 && iq.size != IQ_MAXSIZE) {
+          iq.end = (iq.end + 1) % IQ_MAXSIZE;
+          iq.data[iq.end] = d;
+          iq.size++;
         }
       }
     }
 
     // game loop
     if (delta > 6) {
-      if (inputQueue.size != 0) {
-        dir = inputQueue.data[inputQueue.start];
-        inputQueue.start = (inputQueue.start + 1) % IQ_MAXSIZE;
-        inputQueue.size--;
+      if (iq.size != 0) {
+        dir = iq.data[iq.start];
+        iq.start = (iq.start + 1) % IQ_MAXSIZE;
+        iq.size--;
       }
 
       pos = snake[head];
