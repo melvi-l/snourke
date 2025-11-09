@@ -8,7 +8,7 @@ CC = gcc
 EMCC = emcc
 
 CFLAGS = -Wall -Wextra -O2 -fsanitize=address,undefined -fno-omit-frame-pointer
-LDFLAGS = `sdl2-config --cflags --libs`
+LDFLAGS = `sdl2-config --cflags --libs` -lSDL2_ttf
 
 all: native
 
@@ -26,6 +26,13 @@ $(BUILD_DIR)/$(TARGET).html: $(SRC)
 	$(EMCC) $(SRC) -o $@ -O2 -s USE_SDL=2
 	@echo "EMScripten WebAssembly compilation complete : $(BUILD_DIR)/$(TARGET).html"
 
+build_atlas: $(BUILD_DIR)/atlas
+
+$(BUILD_DIR)/atlas: atlas.c
+	@mkdir -p $(BUILD_DIR)
+	$(CC) atlas.c -o $@ $(CFLAGS) $(LDFLAGS)
+	@echo "GCC atlas compilation complete : $(BUILD_DIR)/atlas"
+
 clean:
 	rm -rf $(BUILD_DIR)
 	@echo "clean"
@@ -36,5 +43,8 @@ run: native
 serve: wasm
 	emrun --no_browser --port 8080 $(BUILD_DIR)
 
-.PHONY: all native wasm clean run serve
+ra: build_atlas
+	./$(BUILD_DIR)/atlas
+
+.PHONY: all native wasm clean run serve atlas
 
