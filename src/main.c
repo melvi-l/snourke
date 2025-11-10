@@ -34,11 +34,11 @@
 #define BIT_CLR(mask, index) ((mask)[(index) >> 6] &= ~(1ULL << ((index) & 63)))
 #define BIT_TST(mask, index) (((mask)[(index) >> 6] >> ((index) & 63)) & 1ULL)
 
-#define CIRCULAR_ADD(a, b) a = (a + b + grid_w * grid_h) % (grid_w * grid_h)
+#define CIRCULAR_ADD(a, b) a = ((a + b + grid_w * grid_h) % (grid_w * grid_h))
 
 #define INSIDE_VP(_x, _y)                                                      \
-  (_x >= vpPos.x) & (_x < vpPos.x + vpDim.x) & (_y >= vpPos.y) &               \
-      (_y < vpPos.y + vpDim.y)
+  ((_x >= (int)vp_x) & (_x < (int)(vp_x + .5) + vpDim.x) & (_y >= (int)vp_y) & \
+   (_y < (int)(vp_y + .5) + vpDim.y))
 
 // type def
 typedef struct {
@@ -185,18 +185,18 @@ int main(int argc, char *argv[]) {
   if (vpDim.y > grid_h)
     vpDim.y = grid_h;
   printf("vp width %i, vp height %i\n", vpDim.x, vpDim.y);
-  Vec2 vpPos;
-  vpPos.x = SNAKE_INIT_POS.x - vpDim.x / 2;
-  if (vpPos.x < 0)
-    vpPos.x = 0;
-  if (vpPos.x + vpDim.x > grid_w)
-    vpPos.x = grid_w - vpDim.x;
-  vpPos.y = SNAKE_INIT_POS.y - vpDim.y / 2;
-  if (vpPos.y < 0)
-    vpPos.y = 0;
-  if (vpPos.y + vpDim.y > grid_h)
-    vpPos.y = grid_h - vpDim.y;
-  printf("init vp %i,%i\n", vpPos.x, vpPos.y);
+  double vp_x, vp_y;
+  vp_x = SNAKE_INIT_POS.x - vpDim.x / 2;
+  if (vp_x < 0)
+    vp_x = 0;
+  if (vp_x + vpDim.x > grid_w)
+    vp_x = grid_w - vpDim.x;
+  vp_y = SNAKE_INIT_POS.y - vpDim.y / 2;
+  if (vp_y < 0)
+    vp_y = 0;
+  if (vp_y + vpDim.y > grid_h)
+    vp_y = grid_h - vpDim.y;
+  printf("init vp %i,%i\n", vp_x, vp_y);
 
   // init snake
   int tail = 0; // excl
@@ -240,7 +240,7 @@ int main(int argc, char *argv[]) {
   int is_running = 1;
   int is_dashing = 0;
   SDL_Event e;
-  Vec2 vpTarget = vpPos;
+  Vec2 vpTarget = {vp_x, vp_y};
 
   uint64_t last_time = SDL_GetPerformanceCounter(), current_time,
            freq = SDL_GetPerformanceFrequency();
@@ -354,8 +354,7 @@ int main(int argc, char *argv[]) {
         do {
           apple.x = rand() % grid_w;
           apple.y = rand() % grid_h;
-        } while (apple.x < vpPos.x || apple.x > vpPos.x + vpDim.x ||
-                 apple.y < vpPos.x || apple.y > vpPos.y + vpDim.y ||
+        } while (!INSIDE_VP(apple.x, apple.y) ||
                  !BIT_TST(grid_mask, apple.y * grid_w + apple.x));
       } else {
         CIRCULAR_ADD(tail, 1);
@@ -377,7 +376,8 @@ int main(int argc, char *argv[]) {
     }
 
     // update vp
-    vpPos = vpTarget;
+    vp_x += (vpTarget.x - vp_x) * (1 / delta_time);
+    vp_y += (vpTarget.y - vp_y) * (1 / delta_time);
 
     SDL_SetRenderDrawColor(ren, 20, 20, 20, 255);
     SDL_RenderClear(ren);
@@ -386,10 +386,9 @@ int main(int argc, char *argv[]) {
     SDL_SetRenderDrawColor(ren, 0, 0, 240, 255);
     for (int y = 0; y < vpDim.y; y++) {
       for (int x = 0; x < vpDim.x; x++) {
-        if (!INSIDE_VP(x + vpPos.x, y + vpPos.y))
-          continue;
-        if (BIT_TST(grid_mask, (y + vpPos.y) * grid_w + (x + vpPos.x))) {
-          SDL_Rect cell = {x * CELL_X, y * CELL_Y, CELL_X, CELL_Y};
+        if (BIT_TST(grid_mask, (y + (int)vp_y) * grid_w + (x + (int)vp_x))) {
+          SDL_Rect cell = {(x + (int)vp_x - vp_x) * CELL_X,
+                           (y + (int)vp_y - vp_y) * CELL_Y, CELL_X, CELL_Y};
           SDL_RenderFillRect(ren, &cell);
         }
       }
@@ -400,8 +399,8 @@ int main(int argc, char *argv[]) {
 
       if (!INSIDE_VP(gc.x, gc.y))
         continue;
-      atlas_draw_char(gc.c, ren, (gc.x - vpPos.x) * CELL_X,
-                      (gc.y - vpPos.y) * CELL_Y, CELL_X, CELL_Y);
+      atlas_draw_char(gc.c, ren, (gc.x - vp_x) * CELL_X, (gc.y - vp_y) * CELL_Y,
+                      CELL_X, CELL_Y);
     }
     // draw comment -- grey
     atlas_set_color(120, 120, 120);
@@ -409,16 +408,16 @@ int main(int argc, char *argv[]) {
       GridCell gc = grid_comment[i];
       if (!INSIDE_VP(gc.x, gc.y))
         continue;
-      atlas_draw_char(gc.c, ren, (gc.x - vpPos.x) * CELL_X,
-                      (gc.y - vpPos.y) * CELL_Y, CELL_X, CELL_Y);
+      atlas_draw_char(gc.c, ren, (gc.x - vp_x) * CELL_X, (gc.y - vp_y) * CELL_Y,
+                      CELL_X, CELL_Y);
     }
 
     // draw apple -- red
-    if (apple.x >= vpPos.x && apple.x <= vpPos.x + vpDim.x &&
-        apple.y >= vpPos.y && apple.y <= vpPos.y + vpDim.y) {
+    if (apple.x >= vp_x && apple.x <= vp_x + vpDim.x && apple.y >= vp_y &&
+        apple.y <= vp_y + vpDim.y) {
       SDL_SetRenderDrawColor(ren, 255, 50, 50, 255);
-      SDL_Rect cell = {(apple.x - vpPos.x) * CELL_X,
-                       (apple.y - vpPos.y) * CELL_Y, CELL_X, CELL_Y};
+      SDL_Rect cell = {(apple.x - vp_x) * CELL_X, (apple.y - vp_y) * CELL_Y,
+                       CELL_X, CELL_Y};
       SDL_RenderFillRect(ren, &cell);
     }
     // draw snake -- green
@@ -428,11 +427,11 @@ int main(int argc, char *argv[]) {
       pos = snake[i];
       CIRCULAR_ADD(i, -1);
 
-      if (pos.x < vpPos.x && apple.x > vpPos.x + vpDim.x && apple.y < vpPos.y &&
-          pos.y > vpPos.y + vpDim.y)
+      if (pos.x < vp_x && apple.x > vp_x + vpDim.x && apple.y < vp_y &&
+          pos.y > vp_y + vpDim.y)
         continue;
-      SDL_Rect cell = {(pos.x - vpPos.x) * CELL_X, (pos.y - vpPos.y) * CELL_Y,
-                       CELL_X, CELL_Y};
+      SDL_Rect cell = {(pos.x - vp_x) * CELL_X, (pos.y - vp_y) * CELL_Y, CELL_X,
+                       CELL_Y};
       SDL_RenderFillRect(ren, &cell);
     }
 
