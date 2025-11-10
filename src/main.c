@@ -20,8 +20,8 @@
 #define VP_PAD_Y 16
 
 #define FRAME 16
-#define SPEED 96
-#define DASH_SPEED 16
+#define NORMAL_SPEED 8 * FRAME
+#define DASH_SPEED 4 * FRAME
 
 #define SNAKE_INIT_SIZE 5
 #define SNAKE_INIT_POS (Vec2){69, 18}
@@ -240,10 +240,17 @@ int main(int argc, char *argv[]) {
   int is_running = 1;
   int is_dashing = 0;
   SDL_Event e;
-  int delta = 0;
   Vec2 vpTarget = vpPos;
+
+  uint64_t last_time = SDL_GetPerformanceCounter(), current_time,
+           freq = SDL_GetPerformanceFrequency();
+  double physic_delta_time = 0, delta_time, delay;
   while (is_running) {
-    delta++;
+    current_time = SDL_GetPerformanceCounter();
+    delta_time = (double)(current_time - last_time) * 1000. / freq;
+    physic_delta_time += delta_time;
+    last_time = current_time;
+
     // event -- every frame
     while (SDL_PollEvent(&e)) {
       if (e.type == SDL_QUIT)
@@ -309,9 +316,9 @@ int main(int argc, char *argv[]) {
       }
     }
 
-    int threshold = (is_dashing ? 4 : 8);
-    // game loop
-    if (delta > threshold) {
+    // game loop - every 8 or 4 frame
+    if (physic_delta_time > (is_dashing ? DASH_SPEED : NORMAL_SPEED)) {
+      printf("physic%f\n", physic_delta_time);
       if (iq.size != 0) {
         dir = iq.data[iq.start];
         iq.start = (iq.start + 1) % IQ_MAXSIZE;
@@ -366,7 +373,7 @@ int main(int argc, char *argv[]) {
           vpTarget.y + vpDim.y < grid_h)
         vpTarget.y++;
 
-      delta -= threshold;
+      physic_delta_time -= is_dashing ? DASH_SPEED : NORMAL_SPEED;
     }
 
     // update vp
@@ -430,7 +437,11 @@ int main(int argc, char *argv[]) {
     }
 
     SDL_RenderPresent(ren);
-    SDL_Delay(16); // ~60 FPS
+    // Throttle
+    delay = FRAME - (SDL_GetPerformanceCounter() - current_time) * 1000. / freq;
+    printf("delay %f\n", delay);
+    if (delay > 0)
+      SDL_Delay(delay);
   }
 
   atlas_destroy();
