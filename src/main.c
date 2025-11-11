@@ -1,4 +1,6 @@
 #include "atlas.h"
+#include "bfs.h"
+#include "type.h"
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_events.h>
 #include <SDL2/SDL_render.h>
@@ -37,24 +39,19 @@
 #define CIRCULAR_ADD(a, b) a = ((a + b + grid_w * grid_h) % (grid_w * grid_h))
 
 #define INSIDE_VP(_x, _y)                                                      \
-  ((_x >= (int)vp_x) & (_x < (int)(vp_x + .5) + vpDim.x) & (_y >= (int)vp_y) & \
-   (_y < (int)(vp_y + .5) + vpDim.y))
+  ((_x >= (int)vp_x) & (_x < (int)(vp_x + .5) + vp_dim.x) &                    \
+   (_y >= (int)vp_y) & (_y < (int)(vp_y + .5) + vp_dim.y))
 
 // type def
-typedef struct {
-  int data[IQ_MAXSIZE];
-  int start, end;
-  int size;
-} Queue;
-
-typedef struct {
-  int x, y;
-} Vec2;
-
 typedef struct {
   int x, y;
   char c;
 } GridCell;
+typedef struct {
+  int start, end;
+  int size;
+  int data[IQ_MAXSIZE];
+} Queue;
 
 enum Direction { UP, DOWN, LEFT, RIGHT };
 
@@ -120,7 +117,7 @@ int main(int argc, char *argv[]) {
   printf("gridW %i, gridH %i\n", grid_w, grid_h);
   GridCell grid_wall[wall_count];
   GridCell grid_comment[comment_count];
-  uint64_t grid_mask[(grid_w * grid_h + 63) / 64];
+  unsigned long grid_mask[(grid_w * grid_h + 63) / 64];
   memset(grid_mask, 0, sizeof(grid_mask));
 
   int y = MARGIN_Y, x = MARGIN_X;
@@ -179,23 +176,23 @@ int main(int argc, char *argv[]) {
   iq.size = 0;
 
   // init viewport
-  Vec2 vpDim = {MAX_VP_W, MAX_VP_H};
-  if (vpDim.y > grid_w)
-    vpDim.x = grid_w;
-  if (vpDim.y > grid_h)
-    vpDim.y = grid_h;
-  printf("vp width %i, vp height %i\n", vpDim.x, vpDim.y);
+  Vec2 vp_dim = {MAX_VP_W, MAX_VP_H};
+  if (vp_dim.y > grid_w)
+    vp_dim.x = grid_w;
+  if (vp_dim.y > grid_h)
+    vp_dim.y = grid_h;
+  printf("vp width %i, vp height %i\n", vp_dim.x, vp_dim.y);
   double vp_x, vp_y;
-  vp_x = SNAKE_INIT_POS.x - vpDim.x / 2;
+  vp_x = SNAKE_INIT_POS.x - vp_dim.x / 2;
   if (vp_x < 0)
     vp_x = 0;
-  if (vp_x + vpDim.x > grid_w)
-    vp_x = grid_w - vpDim.x;
-  vp_y = SNAKE_INIT_POS.y - vpDim.y / 2;
+  if (vp_x + vp_dim.x > grid_w)
+    vp_x = grid_w - vp_dim.x;
+  vp_y = SNAKE_INIT_POS.y - vp_dim.y / 2;
   if (vp_y < 0)
     vp_y = 0;
-  if (vp_y + vpDim.y > grid_h)
-    vp_y = grid_h - vpDim.y;
+  if (vp_y + vp_dim.y > grid_h)
+    vp_y = grid_h - vp_dim.y;
   printf("init vp %i,%i\n", vp_x, vp_y);
 
   // init snake
@@ -217,8 +214,8 @@ int main(int argc, char *argv[]) {
   }
 
   SDL_Window *win = SDL_CreateWindow("SDL Checkerboard", SDL_WINDOWPOS_CENTERED,
-                                     SDL_WINDOWPOS_CENTERED, vpDim.x * CELL_X,
-                                     vpDim.y * CELL_Y, 0);
+                                     SDL_WINDOWPOS_CENTERED, vp_dim.x * CELL_X,
+                                     vp_dim.y * CELL_Y, 0);
 
   if (!win) {
     fprintf(stderr, "SDL_CreateWindow Error: %s\n", SDL_GetError());
@@ -242,7 +239,7 @@ int main(int argc, char *argv[]) {
   SDL_Event e;
   Vec2 vpTarget = {vp_x, vp_y};
 
-  uint64_t last_time = SDL_GetPerformanceCounter(), current_time,
+  unsigned long last_time = SDL_GetPerformanceCounter(), current_time,
            freq = SDL_GetPerformanceFrequency();
   double physic_delta_time = 0, delta_time, delay;
   while (is_running) {
@@ -318,7 +315,6 @@ int main(int argc, char *argv[]) {
 
     // game loop - every 8 or 4 frame
     if (physic_delta_time > (is_dashing ? DASH_SPEED : NORMAL_SPEED)) {
-      printf("physic%f\n", physic_delta_time);
       if (iq.size != 0) {
         dir = iq.data[iq.start];
         iq.start = (iq.start + 1) % IQ_MAXSIZE;
@@ -352,10 +348,10 @@ int main(int argc, char *argv[]) {
 
       if (pos.x == apple.x && pos.y == apple.y) {
         do {
-          apple.x = rand() % grid_w;
-          apple.y = rand() % grid_h;
-        } while (!INSIDE_VP(apple.x, apple.y) ||
-                 !BIT_TST(grid_mask, apple.y * grid_w + apple.x));
+          apple.x = vp_x + rand() % vp_dim.x;
+          apple.y = vp_y + rand() % vp_dim.y;
+        } while (!BIT_TST(grid_mask, apple.y * grid_w + apple.x) &&
+                 bfs(pos, apple, grid_mask, vp_x, vp_y, vp_dim.x, vp_dim.y));
       } else {
         CIRCULAR_ADD(tail, 1);
       }
@@ -363,13 +359,13 @@ int main(int argc, char *argv[]) {
       // viewport shifting
       if (pos.x < vpTarget.x + VP_PAD_X && vpTarget.x > 0)
         vpTarget.x--;
-      if (pos.x > vpTarget.x + vpDim.x - VP_PAD_X &&
-          vpTarget.x + vpDim.x < grid_w)
+      if (pos.x > vpTarget.x + vp_dim.x - VP_PAD_X &&
+          vpTarget.x + vp_dim.x < grid_w)
         vpTarget.x++;
       if (pos.y < vpTarget.y + VP_PAD_Y && vpTarget.y > 0)
         vpTarget.y--;
-      if (pos.y > vpTarget.y + vpDim.y - VP_PAD_Y &&
-          vpTarget.y + vpDim.y < grid_h)
+      if (pos.y > vpTarget.y + vp_dim.y - VP_PAD_Y &&
+          vpTarget.y + vp_dim.y < grid_h)
         vpTarget.y++;
 
       physic_delta_time -= is_dashing ? DASH_SPEED : NORMAL_SPEED;
@@ -384,8 +380,8 @@ int main(int argc, char *argv[]) {
     atlas_set_color(255, 255, 255);
     // draw bitmask -- blue
     SDL_SetRenderDrawColor(ren, 0, 0, 240, 255);
-    for (int y = 0; y < vpDim.y; y++) {
-      for (int x = 0; x < vpDim.x; x++) {
+    for (int y = 0; y < vp_dim.y; y++) {
+      for (int x = 0; x < vp_dim.x; x++) {
         if (BIT_TST(grid_mask, (y + (int)vp_y) * grid_w + (x + (int)vp_x))) {
           SDL_Rect cell = {(x + (int)vp_x - vp_x) * CELL_X,
                            (y + (int)vp_y - vp_y) * CELL_Y, CELL_X, CELL_Y};
@@ -413,8 +409,8 @@ int main(int argc, char *argv[]) {
     }
 
     // draw apple -- red
-    if (apple.x >= vp_x && apple.x <= vp_x + vpDim.x && apple.y >= vp_y &&
-        apple.y <= vp_y + vpDim.y) {
+    if (apple.x >= vp_x && apple.x <= vp_x + vp_dim.x && apple.y >= vp_y &&
+        apple.y <= vp_y + vp_dim.y) {
       SDL_SetRenderDrawColor(ren, 255, 50, 50, 255);
       SDL_Rect cell = {(apple.x - vp_x) * CELL_X, (apple.y - vp_y) * CELL_Y,
                        CELL_X, CELL_Y};
@@ -427,8 +423,8 @@ int main(int argc, char *argv[]) {
       pos = snake[i];
       CIRCULAR_ADD(i, -1);
 
-      if (pos.x < vp_x && apple.x > vp_x + vpDim.x && apple.y < vp_y &&
-          pos.y > vp_y + vpDim.y)
+      if (pos.x < vp_x && apple.x > vp_x + vp_dim.x && apple.y < vp_y &&
+          pos.y > vp_y + vp_dim.y)
         continue;
       SDL_Rect cell = {(pos.x - vp_x) * CELL_X, (pos.y - vp_y) * CELL_Y, CELL_X,
                        CELL_Y};
@@ -438,7 +434,6 @@ int main(int argc, char *argv[]) {
     SDL_RenderPresent(ren);
     // Throttle
     delay = FRAME - (SDL_GetPerformanceCounter() - current_time) * 1000. / freq;
-    printf("delay %f\n", delay);
     if (delay > 0)
       SDL_Delay(delay);
   }

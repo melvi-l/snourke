@@ -4,7 +4,7 @@ TARGET = main
 SRC_DIR = src
 BUILD_DIR = build
 
-SRC = $(SRC_DIR)/main.c $(SRC_DIR)/atlas.c
+SRC = $(SRC_DIR)/main.c $(SRC_DIR)/atlas.c $(SRC_DIR)/bfs.c
 
 CC = gcc
 EMCC = emcc
