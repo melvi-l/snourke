@@ -3,7 +3,6 @@
 #include <SDL2/SDL_ttf.h>
 #include <stdio.h>
 
-#define FONT_PATH "geist.ttf"
 #define FONT_SIZE 64
 #define CELL_W 100
 #define CELL_H 64
@@ -18,8 +17,13 @@ int atlas_w = ATLAS_COLS * 38,
 
 FontAtlas *atlas_init(SDL_Renderer *ren, const char *font_path, int font_size,
                       int cell_w, int cell_h) {
+  if (is_atlas_ready) {
+    fprintf(stderr, "atlas already initialized\n");
+    return &atlas;
+  }
+
   TTF_Init();
-  TTF_Font *font = TTF_OpenFont(FONT_PATH, font_size);
+  TTF_Font *font = TTF_OpenFont(font_path, font_size);
   if (!font) {
     fprintf(stderr, "TTF_OpenFont Error: %s\n", TTF_GetError());
     return NULL;
@@ -90,70 +94,4 @@ void atlas_draw_char(char c, SDL_Renderer *ren, int x, int y, int cell_w,
                   y + (cell_h - glyph_rect.h) / 2, glyph_rect.w, glyph_rect.h};
 
   SDL_RenderCopy(ren, atlas.texture, &glyph_rect, &dst);
-}
-
-int show_atlas = 0;
-int _main(int argc, char *argv[]) {
-  if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-    fprintf(stderr, "SDL_Init Error: %s\n", SDL_GetError());
-    return 1;
-  }
-
-  if (TTF_Init() != 0) {
-    fprintf(stderr, "TTF_Init Error: %s\n", TTF_GetError());
-    SDL_Quit();
-    return 1;
-  }
-
-  char hello_world[] = "Hello, World !";
-  int len = (int)sizeof(hello_world);
-  SDL_Window *win;
-  if (show_atlas) {
-    win = SDL_CreateWindow("Font Atlas Generator", SDL_WINDOWPOS_CENTERED,
-                           SDL_WINDOWPOS_CENTERED, atlas_w, atlas_h, 0);
-  } else {
-    win =
-        SDL_CreateWindow("Font Atlas Generator", SDL_WINDOWPOS_CENTERED,
-                         SDL_WINDOWPOS_CENTERED, CELL_W * (len - 1), CELL_H, 0);
-  }
-
-  SDL_Renderer *ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
-
-  SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
-  SDL_RenderClear(ren);
-
-  FontAtlas *_atlas = atlas_init(ren, "gleist.ttf", FONT_SIZE, CELL_W, CELL_H);
-
-  SDL_Rect dst = {0, 0, atlas_w, atlas_h};
-
-  int running = 1;
-  SDL_Event e;
-  while (running) {
-    while (SDL_PollEvent(&e)) {
-      if (e.type == SDL_QUIT)
-        running = 0;
-    }
-
-    SDL_SetRenderDrawColor(ren, 30, 30, 30, 255);
-    SDL_RenderClear(ren);
-
-    if (show_atlas) {
-      SDL_RenderCopy(ren, atlas.texture, NULL, &dst);
-    } else {
-      for (int i = 0; i < len; i++) {
-        atlas_draw_char(hello_world[i], ren, i * CELL_W, 0, CELL_W, CELL_H);
-      }
-    }
-
-    SDL_RenderPresent(ren);
-  }
-
-  atlas_destroy();
-
-  TTF_Quit();
-  SDL_DestroyRenderer(ren);
-  SDL_DestroyWindow(win);
-  SDL_Quit();
-
-  return 0;
 }
