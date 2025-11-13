@@ -41,7 +41,7 @@
   a = ((a + b + area->w * area->h) % (area->w * area->h))
 
 int data[IQ_MAXSIZE];
-static Queue iq = {.start = 0, .end = -1, .size = 0, .data=data};
+static Queue iq = {.start = 0, .end = -1, .size = 0, .data = data};
 Vec2 apple;
 
 void game_init(State *g) {
