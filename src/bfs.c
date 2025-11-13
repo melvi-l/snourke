@@ -36,7 +36,7 @@ int dequeue(Queue *q) {
   return e;
 }
 
-int bfs(Vec2 src, Vec2 dst, uint64_t grid_mask[], int g_offset_x,
+int bfs(Vec2 src, Vec2 dst, unsigned long long grid_mask[], int g_offset_x,
         int g_offset_y, int w, int h) {
   int _data[w * h];
   Queue to_visit = init_queue(_data, w * h);
