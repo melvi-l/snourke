@@ -6,4 +6,6 @@ typedef struct {
   int w, h;
 } Viewport;
 
+int is_inside(Viewport vp, int x, int y); // NOTE: maybe use Vec2
+
 #endif
